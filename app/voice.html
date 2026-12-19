@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>碰一下 · 语音念头</title>
+<style>
+  :root {
+    --bg: #f7f3ea; --card: #fffdf7; --ink: #2a241c; --muted: #8a7f6d;
+    --line: #e7dfd0; --accent: #ff6246; --ok: #2f8f5b; --warn: #b3541e;
+    --shadow: 0 1px 0 rgba(42,36,28,.04), 0 12px 32px rgba(42,36,28,.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  h1 small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+  .live { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #c9bfae; display: inline-block; }
+  .dot.on { background: #3aa76d; box-shadow: 0 0 0 3px rgba(58,167,109,.16); }
+  .grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; }
+  .label { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 8px; }
+  textarea#said {
+    width: 100%; min-height: 132px; resize: vertical; border: 1.5px solid var(--line);
+    border-radius: 12px; padding: 14px 16px; font-size: 18px; line-height: 1.6; color: var(--ink);
+    background: #fffefb; outline: none; font-family: inherit; transition: border-color .15s, box-shadow .15s;
+  }
+  textarea#said:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,98,70,.12); }
+  textarea#said::placeholder { color: #b8ad9b; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  kbd { font: inherit; font-size: 11px; background: #f1ebdf; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: #5e5444; }
+  button#send { border: 0; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; letter-spacing: .04em;
+    padding: 9px 20px; border-radius: 10px; cursor: pointer; font-family: inherit; }
+  button#send:active { transform: translateY(1px); }
+  button#send:disabled { opacity: .5; cursor: default; }
+  .status { min-height: 22px; margin-top: 12px; font-size: 13px; line-height: 1.7; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--warn); }
+  .status .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef6f0; color: var(--ok); margin-right: 6px; }
+  canvas#mini { width: 100%; aspect-ratio: 1 / 1; background: #1a1612; border-radius: 12px; display: block; image-rendering: pixelated; }
+  .stats { display: flex; gap: 8px; margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
+  .stats b { color: var(--ink); font-weight: 600; }
+  ul#recent { list-style: none; margin: 8px 0 0; padding: 0; max-height: 190px; overflow: auto; }
+  ul#recent li { font-size: 13px; padding: 7px 0; border-top: 1px dashed var(--line); display: flex; gap: 8px; align-items: baseline; }
+  ul#recent li:first-child { border-top: 0; }
+  ul#recent .rel { flex: none; font-size: 11px; color: var(--accent); width: 34px; }
+  ul#recent .t { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul#recent .empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
+  footer { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  footer b { color: #6b604f; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>碰一下 · 语音念头 <small>对着 AI Passport 说，字落进这个框，回车送进池子</small></h1>
+    <div class="live"><span id="liveDot" class="dot"></span><span id="liveText">连接池子中…</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="label">你说的念头（Vokie 会把语音输入到这里）</div>
+      <textarea id="said" autofocus spellcheck="false" placeholder="在这里说话 / 打字……&#10;例如：我想把每天的错题按遗忘曲线排进复习队列，每次只推一道给我"></textarea>
+      <div class="row">
+        <div class="hint">
+          <kbd>回车</kbd> 或按工牌 <kbd>DOWN</kbd> 丢进池子 · <kbd>Shift+回车</kbd> 换行<br>
+          要改字：<kbd>OK</kbd> 短按删一字，长按清空
+        </div>
+        <button id="send" type="button">丢进池子</button>
+      </div>
+      <div id="status" class="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="label">池子此刻</div>
+      <canvas id="mini" width="240" height="240"></canvas>
+      <div class="stats"><span><b id="nCount">0</b> 颗念头</span><span>·</span><span>已合上 <b id="mCount">0</b></span></div>
+      <ul id="recent"><li class="empty">还没合上的，等它们再撞一会儿</li></ul>
+    </section>
+  </div>
+
+  <footer>
+    <b>怎么连起来：</b>工牌刷了 Vokie 固件后，电脑上的 Vokie 客户端负责把麦克风声音转成文字（需要开着 Vokie 并连上工牌）。<br>
+    <b>为什么文字出现在这：</b>Vokie 会把转好的字打进当前获得焦点的输入框，本页打开并保持焦点即可。丢进来的每句话都会成为云端念头池里的一颗粒子。
+  </footer>
+</main>
+
+<script>
+(() => {
+  const ta = document.getElementById('said');
+  const btn = document.getElementById('send');
+  const statusEl = document.getElementById('status');
+  const liveDot = document.getElementById('liveDot');
+  const liveText = document.getElementById('liveText');
+  const cv = document.getElementById('mini');
+  const g = cv.getContext('2d');
+  const W = 240, H = 240, WORLD = 1000;
+  const CAT_N = 5;
+  const CAT_COL = ['#58a77a', '#e8b34b', '#7f9cf5', '#5ec8c0', '#ff6246'];
+  const KIND_FILL = ['#101010', 'rgba(255,255,255,.05)', 'rgba(255,98,70,.22)'];
+  const KIND_LINE = ['rgba(243,237,225,.55)', 'rgba(243,237,225,.35)', '#ff6246'];
+  const REL = ['同构', '互补', '冲突', '替代', '量变'];
+
+  let snap = null, snapAt = 0, busy = false, online = false;
+
+  // ---------- 提交 ----------
+  function setStatus(html, cls) {
+    statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    statusEl.innerHTML = html;
+  }
+  async function submit() {
+    const text = ta.value.trim();
+    if (busy) return;
+    if (text.length < 2) { setStatus('太短了，再多说几个字吧（至少 2 个字）', 'err'); ta.focus(); return; }
+    busy = true; btn.disabled = true;
+    try {
+      const r = await fetch('/api/idea', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      const kindName = j.kind === 'fragment' ? '碎片' : '念头';
+      const catName = { method: '方法', creative: '创意', guess: '猜想', reason: '原因', req: '约束' }[j.cat] || '';
+      setStatus('<span class="tag">' + kindName + (catName ? ' · ' + catName : '') + ' · 完善度 ' + j.maturity +
+                '</span>进池了：<b>' + escapeHtml(j.title) + '</b>', 'ok');
+      ta.value = '';
+      refresh();
+    } catch (e) {
+      setStatus('没丢进去：' + escapeHtml(String(e.message || e)) + '（检查一下 8792 服务还在不在）', 'err');
+    } finally {
+      busy = false; btn.disabled = false; ta.focus();
+    }
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  // Vokie 把转写粘贴进来后（insertFromPaste）稍等半拍自动送进池子，不用再按回车
+  let autoT = 0;
+  ta.addEventListener('input', (e) => {
+    if (e.inputType !== 'insertFromPaste' && e.inputType !== 'insertReplacementText') return;
+    clearTimeout(autoT);
+    autoT = setTimeout(() => { if (ta.value.trim().length >= 2 && !busy) submit(); }, 450);
+  });
+  // 焦点守护：面板/窗口还被浏览器占着时，尽量让光标留在这个框里
+  setInterval(() => {
+    if (document.hasFocus() && document.activeElement !== ta) ta.focus();
+  }, 600);
+  btn.addEventListener('click', submit);
+
+  // ---------- 池子实时图 ----------
+  function draw(now) {
+    if (!snap) { requestAnimationFrame(draw); return; }
+    const el = Math.min((now - snapAt) / 1000, 4.5);
+    g.fillStyle = '#1a1612'; g.fillRect(0, 0, W, H);
+    const px = (v) => v / WORLD * W;
+    const nodes = snap.nodes || [];
+    const pos = nodes.map((nd) => [(((nd[0] + (nd[6] || 0) * el) % WORLD) + WORLD) % WORLD,
+                                   (((nd[1] + (nd[7] || 0) * el) % WORLD) + WORLD) % WORLD]);
+    for (const [ni, legs] of (snap.bridges || [])) {
+      if (!nodes[ni]) continue;
+      const [x0, y0] = pos[ni];
+      for (const [angDeg, dist, cat] of legs) {
+        const a = angDeg * Math.PI / 180;
+        const x1 = x0 + Math.cos(a) * dist, y1 = y0 + Math.sin(a) * dist;
+        g.save();
+        g.strokeStyle = 'rgba(255,98,70,.5)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+        g.beginPath(); g.moveTo(px(x0), px(y0)); g.lineTo(px(x1), px(y1)); g.stroke();
+        g.restore();
+        g.beginPath(); g.arc(px(x1), px(y1), 2.5, 0, Math.PI * 2);
+        g.fillStyle = cat < CAT_N ? CAT_COL[cat] : '#6b6257'; g.fill();
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const nd = nodes[i], [x, y] = pos[i], kind = nd[3], cat = nd[4];
+      const rr = Math.max(2.5, nd[2] * 0.24);
+      g.beginPath(); g.arc(px(x), px(y), rr, 0, Math.PI * 2);
+      g.fillStyle = KIND_FILL[kind] || KIND_FILL[0]; g.fill();
+      g.lineWidth = kind === 2 ? 2 : 1;
+      g.strokeStyle = kind === 1 && cat < CAT_N ? CAT_COL[cat] : (KIND_LINE[kind] || KIND_LINE[0]);
+      if (kind === 1) g.setLineDash([3, 2]); else g.setLineDash([]);
+      g.stroke(); g.setLineDash([]);
+    }
+    requestAnimationFrame(draw);
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch('/api/pool', { cache: 'no-store' });
+      const j = await r.json();
+      snap = j; snapAt = performance.now(); online = true;
+      liveDot.className = 'dot on'; liveText.textContent = '已连上池子';
+      document.getElementById('nCount').textContent = j.n;
+      document.getElementById('mCount').textContent = j.m;
+      const ul = document.getElementById('recent');
+      const items = (j.recent || []).slice().reverse();
+      if (!items.length) { ul.innerHTML = '<li class="empty">还没合上的，等它们再撞一会儿</li>'; }
+      else {
+        ul.innerHTML = items.map((it) =>
+          '<li><span class="rel">' + (REL[it[2]] || '') + '</span><span class="t">' + escapeHtml(it[1]) + '</span></li>'
+        ).join('');
+      }
+    } catch (e) {
+      online = false;
+      liveDot.className = 'dot'; liveText.textContent = '连不上池子（8792 服务没在跑？）';
+    }
+  }
+
+  refresh();
+  requestAnimationFrame(draw);
+  setInterval(refresh, 4000);
+  setInterval(() => { if (online) liveText.textContent = '已连上池子 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }); }, 1000);
+})();
+</script>
+</body>
+</html>

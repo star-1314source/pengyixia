@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>碰一下 · 念头池</title>
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div class="brand-text">
+      <div class="brand-name">碰一下</div>
+      <div class="brand-sub">念头池 · 慢慢漂 · 偶然撞</div>
+    </div>
+  </div>
+  <div class="stats" id="stats" aria-live="polite"></div>
+  <div class="controls">
+    <span class="save-flag" id="save-flag" title="改动会自动保存在这台电脑的浏览器里">自动保存</span>
+    <span class="mode-pill" id="mode-pill" title="语义判断在后台一次只看一对"><i class="dot"></i><span id="mode-text">正在连接…</span></span>
+    <button class="btn-ghost btn-pools" id="btn-pools" type="button" aria-haspopup="true" aria-expanded="false" title="池子：新建、切换、删除，或把两个池子混在一起"><i class="pool-dot" id="pool-dot"></i><span id="pool-name">默认池</span></button>
+    <button class="btn-ghost btn-stop" id="btn-stop" type="button" aria-pressed="false" title="全部停下：粒子不动，也不再做语义判断；再点继续">停止</button>
+    <button class="btn-ghost" id="btn-pause" type="button">静止</button>
+    <div class="pools-pop" id="pools-pop" hidden></div>
+  </div>
+</header>
+
+<main id="stage">
+  <canvas id="pool" aria-label="念头池：点子与碎片在空间里缓慢漂浮、偶然相撞"></canvas>
+  <div class="stage-hint" id="stage-hint">点一下粒子看内容 · 点空白收起 · 越大越完善</div>
+  <button class="tool-pill" id="btn-split" type="button" title="贴一段项目介绍，拆成带类别的碎片——实现方法 / 创意 / 猜想 / 想到这个的原因 / 要求，直接丢进池子">拆一个项目</button>
+  <div class="diff-ctl" id="diff-ctl" title="结合难度：撞上后模型给两颗粒子打一个 0–100 的结合分，达到这个数才合上；越低越容易合上">
+    <span class="knob-lbl">难度</span>
+    <span class="knob-end">易</span>
+    <input id="diff-range" type="range" min="0" max="100" step="1" value="68" aria-label="结合难度：越低越容易合上">
+    <span class="knob-end">难</span>
+    <output id="diff-val" for="diff-range">68</output>
+  </div>
+  <div class="size-ctl" id="size-ctl" title="整体大小：所有粒子等比放大或缩小；越大越容易撞上、链接越快">
+    <span class="knob-lbl">大小</span>
+    <span class="knob-end">小</span>
+    <input id="size-range" type="range" min="40" max="200" step="5" value="100" aria-label="粒子整体大小：等比放大或缩小所有粒子">
+    <span class="knob-end">大</span>
+    <output id="size-val" for="size-range">100%</output>
+  </div>
+  <div class="temp-ctl" id="temp-ctl" title="温度越高，粒子漂得越快、撞得越多；觉得卡就调低一点">
+    <span class="knob-lbl">温度</span>
+    <span class="knob-end">冷</span>
+    <input id="temp-range" type="range" min="0" max="100" step="1" value="55" aria-label="池子温度：越高越快、碰撞越多">
+    <span class="knob-end">热</span>
+    <output id="temp-val" for="temp-range">55°</output>
+  </div>
+  <aside class="detail" id="detail" hidden></aside>
+</main>
+
+<div class="composer-wrap">
+  <div class="clarify" id="clarify" hidden></div>
+  <div class="frag-tip" id="frag-tip" hidden></div>
+  <form class="composer" id="composer" autocomplete="off">
+    <input id="input" type="text" maxlength="200" placeholder="随手丢一句，半句也行…" aria-label="输入一个念头">
+    <select id="kind-select" aria-label="分类">
+      <option value="auto">自动</option>
+      <option value="idea">点子</option>
+      <option value="fragment">碎片</option>
+    </select>
+    <select id="cat-select" aria-label="碎片类别" title="碎片类别：选一个可以套它的标准写法试一试">
+      <option value="auto">类别</option>
+      <option value="method">实现方法</option>
+      <option value="creative">创意</option>
+      <option value="guess">猜想</option>
+      <option value="reason">想到这个的原因</option>
+      <option value="req">要求</option>
+    </select>
+    <button class="btn-add" type="submit">入池</button>
+  </form>
+</div>
+
+<div class="sheet-backdrop" id="split-backdrop" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="split-title">
+    <div class="sheet-top">
+      <div>
+        <div class="sheet-kicker">拆一个项目</div>
+        <h2 class="sheet-title" id="split-title">把项目拆成带类别的碎片</h2>
+      </div>
+      <button class="dp-close" id="split-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <p class="sheet-desc">贴一段项目介绍、立项稿或想法草稿。会拆成 3–6 颗碎片——实现方法 / 创意 / 猜想 / 想到这个的原因 / 要求，各按标准写法写成一句能单独成立的话，直接丢进池子去撞。</p>
+    <form id="split-form" autocomplete="off">
+      <div class="sheet-label-row">
+        <label class="sheet-label" for="split-text">项目介绍</label>
+        <button class="sheet-link" id="split-example" type="button">填个示例</button>
+      </div>
+      <textarea id="split-text" rows="6" maxlength="4000" placeholder="比如：我想做一个……的小工具。现在每次……都……；要是……也许就能……；硬约束是：……"></textarea>
+      <div class="sheet-foot">
+        <span class="sheet-note" id="split-note">在线模型：拆完直接入池</span>
+        <button class="btn-add sheet-submit" id="split-submit" type="submit">拆成碎片入池</button>
+      </div>
+      <p class="sheet-err" id="split-err" hidden></p>
+    </form>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

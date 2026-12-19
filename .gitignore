@@ -1,0 +1,19 @@
+# 本地密钥与导出文件
+.env
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 云端念头池状态（运行时生成）
+data/

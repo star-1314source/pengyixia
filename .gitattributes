@@ -1,0 +1,4 @@
+# 统一用 LF；.bat 保持原始 CRLF 字节不改写
+* text=auto eol=lf
+*.bat -text
+*.png binary
