@@ -2,21 +2,26 @@
 
 原理：Vokie 说完整理好的文字时会先放进剪贴板（随后模拟 Ctrl+V 粘贴，
 有些应用会再把剪贴板还原）。这里用 Windows 剪贴板监听（WM_CLIPBOARDUPDATE）
-抓住那一瞬间的新文字，直接 POST 给本机 8792 的 /api/idea，成为池子里的一颗粒子。
+抓住那一瞬间的新文字，直接 POST 给本机念头池服务的 /api/idea，成为池子里的一颗粒子。
 
 不依赖焦点窗口，也不要求 voice.html 开着。
-用法：python vokie_bridge.py            （按 Ctrl+C 结束）
-      python vokie_bridge.py --once     （只测一次当前剪贴板）
+用法：python vokie_bridge.py                     （默认发给 http://127.0.0.1:8791/api/idea）
+      python vokie_bridge.py --api http://127.0.0.1:9000/api/idea
+      python vokie_bridge.py --once              （只测一次当前剪贴板）
+日志默认写到本项目 data/bridge.log，可用 --log 或环境变量 PENGYIXIA_BRIDGE_LOG 指定。
 """
+import argparse
 import ctypes
 import ctypes.wintypes as wt
 import json
+import os
 import sys
 import time
 import urllib.request
 
-API = "http://127.0.0.1:8792/api/idea"
-LOG = r"C:\Users\ASUS\Desktop\碰一下\data\bridge.log"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+API = os.environ.get("PENGYIXIA_API") or "http://127.0.0.1:8791/api/idea"
+LOG = os.environ.get("PENGYIXIA_BRIDGE_LOG") or os.path.join(ROOT, "data", "bridge.log")
 WM_CLIPBOARDUPDATE = 0x031D
 
 user32 = ctypes.windll.user32
@@ -66,6 +71,7 @@ def log(msg):
     line = time.strftime("%H:%M:%S ") + msg
     print(line, flush=True)
     try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
@@ -165,7 +171,13 @@ class Bridge:
 
 
 if __name__ == "__main__":
-    if "--once" in sys.argv:
+    ap = argparse.ArgumentParser(description="Vokie 整理好的文字（剪贴板）→ 碰一下念头池")
+    ap.add_argument("--api", default=API, help="入池接口地址（默认 %(default)s）")
+    ap.add_argument("--log", default=LOG, help="日志文件路径（默认 %(default)s）")
+    ap.add_argument("--once", action="store_true", help="只把当前剪贴板内容发一次后退出")
+    args = ap.parse_args()
+    API, LOG = args.api, args.log
+    if args.once:
         t = " ".join(read_clipboard().split())
         print("剪贴板:", t[:80] or "(空)")
         if len(t) >= 2:

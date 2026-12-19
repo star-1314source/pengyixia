@@ -1,14 +1,19 @@
 """工牌语音 → 文字 → 念头池 的电脑端听写服务（不经过 Vokie）。
 
-启动： .venv\\Scripts\\python.exe asr_service.py   （默认 0.0.0.0:8793）
+启动： python asr_service.py              （默认 0.0.0.0:8793，需要 numpy + faster-whisper）
+       python asr_service.py --model D:\\models\\whisper-small --pool-api http://127.0.0.1:8791/api/idea
+模型默认找本项目的 data/asr_models/small/（可用 --model 或环境变量 PENGYIXIA_ASR_MODEL 指定）；
+转写结果默认 POST 到 http://127.0.0.1:8791/api/idea（可用 --pool-api 或环境变量 PENGYIXIA_POOL_API 指定）。
 接口：
   GET  /health               -> {"ok": true, ...}
   POST /api/voice[?dry=1]     请求体 = PCM16 单声道 16k 的 WAV 字节
-                              -> 转写成中文；非 dry 时自动 POST 到 8792 /api/idea
+                              -> 转写成中文；非 dry 时自动 POST 到念头池的 /api/idea
+  POST /api/voice/begin | /api/voice/chunk?sid=… | /api/voice/end?sid=…   边录边传的分片接口
 """
 import argparse
 import io
 import json
+import os
 import threading
 import time
 import urllib.request
@@ -16,12 +21,18 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import numpy as np
-from faster_whisper import WhisperModel
+try:
+    import numpy as np
+    from faster_whisper import WhisperModel
+except ImportError as _e:
+    raise SystemExit(
+        "缺少语音转写依赖（%s）。\n请先执行：pip install numpy faster-whisper\n"
+        "只用主池的话不需要这个脚本。" % _e)
 
-ROOT = r"C:\Users\ASUS\Desktop\碰一下"
-MODEL_DIR = ROOT + r"\data\asr_models\small"
-POOL_API = "http://127.0.0.1:8792/api/idea"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+MODEL_DIR = os.environ.get("PENGYIXIA_ASR_MODEL") or os.path.join(ROOT, "data", "asr_models", "small")
+POOL_API = os.environ.get("PENGYIXIA_POOL_API") or "http://127.0.0.1:8791/api/idea"
+_LISTEN_PORT = 8793
 MAX_SECONDS = 20
 _lock = threading.Lock()
 _model = None
@@ -112,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if urlparse(self.path).path == "/health":
-            return self._json(200, {"ok": True, "model": "whisper-small", "port": 8793})
+            return self._json(200, {"ok": True, "model": "whisper-small", "port": _LISTEN_PORT})
         return self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -198,14 +209,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global _model
-    ap = argparse.ArgumentParser()
+    global _model, MODEL_DIR, POOL_API, _LISTEN_PORT
+    ap = argparse.ArgumentParser(description="碰一下 · 本地 Whisper 听写服务（语音 → 念头池）")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8793)
+    ap.add_argument("--model", default=MODEL_DIR, help="Whisper 模型目录（默认 data/asr_models/small）")
+    ap.add_argument("--pool-api", default=POOL_API, help="转写文字 POST 到的入池地址（默认 http://127.0.0.1:8791/api/idea）")
     a = ap.parse_args()
+    MODEL_DIR, POOL_API, _LISTEN_PORT = a.model, a.pool_api, a.port
+    if not os.path.isdir(MODEL_DIR):
+        raise SystemExit(
+            "找不到 Whisper 模型目录：%s\n"
+            "请把 faster-whisper 的 small 模型放到该目录（或用 --model / PENGYIXIA_ASR_MODEL 指定）。" % MODEL_DIR)
     t0 = time.time()
     _model = WhisperModel(MODEL_DIR, device="cpu", compute_type="int8", cpu_threads=8)
-    print("whisper loaded in %.1fs, listening on http://%s:%d" % (time.time() - t0, a.host, a.port), flush=True)
+    print("whisper loaded in %.1fs, listening on http://%s:%d (pool: %s)" % (time.time() - t0, a.host, a.port, POOL_API), flush=True)
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
     try:

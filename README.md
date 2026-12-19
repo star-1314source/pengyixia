@@ -6,7 +6,7 @@
 
 **碰一下（Peng Yi Xia）** 是一个纯黑背景的 2D 念头池：随手丢进去的**点子**和**碎片**像粒子一样慢速漂移、弹性碰撞；每次相撞闪白、顿一帧、从碰撞点放出一圈小冲击波；撞上后进入一条**串行慢速**的语义判断队列，由模型判断两者之间有没有一条值得合上的「桥」。有就自动合上成一颗更大的粒子，不满意可以**炸开**拆回两半，真的不要了就**溶掉**。
 
-整个应用只有一个单页 HTML 和一个只依赖 Python 标准库的本地小服务，**零第三方依赖**。所有改动**自动保存**（顶栏小字显示「已保存 HH:MM」），不需要导入导出；可以同时养好几个**池子**，甚至把两个池子**混**在一起。
+主池是一个单页 HTML（`app/index.html`）加一个只依赖 Python 标准库的本地小服务，**零第三方依赖**；另外附带可选的语音页（`voice.html`）、设备预览页（`device.html`）和本机语音听写／剪贴板桥脚本（见「语音与小唯（可选）」，需要额外装 `numpy` 与 `faster-whisper`）。所有改动**自动保存**（顶栏小字显示「已保存 HH:MM」），不需要导入导出；可以同时养好几个**池子**，甚至把两个池子**混**在一起。
 
 ## 五类碎片，五种颜色
 
@@ -58,10 +58,10 @@
 
 ## 快速开始
 
-需要 **Python 3.9+** 和任一现代浏览器，无需安装任何依赖。
+需要 **Python 3.9+** 和任一现代浏览器；主程序**无需安装任何依赖**（语音转写是可选组件，见「语音与小唯（可选）」）。
 
 ```bash
-git clone https://github.com/<your-name>/pengyixia.git
+git clone https://github.com/star-1314source/pengyixia.git
 cd pengyixia
 python server.py --open        # 启动并自动打开 http://127.0.0.1:8791/
 ```
@@ -93,11 +93,17 @@ PENGYIXIA_MODEL=deepseek-chat
 
 ```
 pengyixia/
-├── server.py            # 静态托管 + /api/status + /api/judge + /api/split + /api/classify（模型代理）
+├── server.py            # 静态托管 + /api/status + /api/judge + /api/split + /api/classify + /api/pool|stream|idea|poke（模型代理与云端池）
+├── cloud_pool.py        # 云端念头池：服务端物理、30Hz 实时推进、关键帧环形缓冲（/api/pool、/api/stream、/api/idea、/api/poke）
+├── asr_service.py       # 可选：本地 Whisper 听写服务（默认 0.0.0.0:8793，转写结果丢进 /api/idea）
+├── asr_test.py          # 可选：用一段 16k 单声道 WAV 试一下听写模型
+├── vokie_bridge.py      # 可选：Windows 剪贴板桥——Vokie 整理好的文字一进剪贴板就送进念头池
 ├── app/
-│   ├── index.html
+│   ├── index.html       # 主池页面
 │   ├── style.css        # 纯黑 / 暖白 / 朱砂 + 五类碎片色
-│   └── app.js           # 物理层 + 串行判断队列 + 合并/炸开/溶掉 + 自动分类/追问 + 拆项目 + 多池/混合/还原 + 详情抽屉
+│   ├── app.js           # 物理层 + 串行判断队列 + 合并/炸开/溶掉 + 自动分类/追问 + 拆项目 + 多池/混合/还原 + 详情抽屉
+│   ├── voice.html       # 可选：语音念头面板（浅色）
+│   └── device.html      # 可选：AI Passport 240×320 设备屏幕模拟
 ├── docs/                # README 截图
 ├── 启动碰一下.bat        # Windows 一键启动
 ├── .env.example
@@ -133,6 +139,37 @@ python server.py --host 0.0.0.0      # 让同一 Wi-Fi 下的设备也能访问�
 | `POST /api/poke` | 催一催：给全池换方向、略提速 |
 
 `http://<电脑>:<端口>/device.html` 是按设备规格（240×320、三按键）做的屏幕模拟预览：上图是碰撞图（线=合上的桥），上下键翻「拼出来的创意」，OK 看详情 / 催碰。
+
+## 语音与小唯（可选）
+
+这几个是给「说一句话就进池」用的旁路，不装也不影响主池——主池照常 `python server.py` 即可。
+
+### 准备（只影响语音转写）
+
+```bash
+pip install numpy faster-whisper
+```
+
+再准备一个 faster-whisper 的 `small` 模型目录，默认放在本项目的 `data/asr_models/small/`（`data/` 已 gitignore）；放在别处也行，用 `--model` 或环境变量 `PENGYIXIA_ASR_MODEL` 指过去。
+
+### 文件与用法
+
+| 文件 | 作用 | 默认 | 可改 |
+| --- | --- | --- | --- |
+| `app/voice.html` | 语音念头面板（浅色）：把一句话发给当前池子（`POST /api/idea`），并显示池子实时状态 | 与主池同源，`http://127.0.0.1:8791/voice.html` | — |
+| `asr_service.py` | 本地 Whisper 听写服务：收 16k 单声道 WAV，转成中文后自动 POST 进念头池；支持分片接口 `/api/voice/begin` / `chunk` / `end` | 听 `0.0.0.0:8793`，模型 `data/asr_models/small`，入池 `http://127.0.0.1:8791/api/idea` | `--host` `--port` `--model` `--pool-api`；环境变量 `PENGYIXIA_ASR_MODEL` `PENGYIXIA_POOL_API` |
+| `asr_test.py` | 拿一段 16k 单声道 WAV 直接测听写 | — | 见文件顶部用法 |
+| `vokie_bridge.py` | Windows 剪贴板监听（`WM_CLIPBOARDUPDATE`）：Vokie 说完整理好的文字一进剪贴板，就抓住那一瞬 POST 进念头池；不要求 `voice.html` 开着 | 入池 `http://127.0.0.1:8791/api/idea`，日志 `data/bridge.log` | `--api` `--log`（或 `PENGYIXIA_API` `PENGYIXIA_BRIDGE_LOG`）；`--once` 只测一次当前剪贴板 |
+
+```bash
+python server.py                 # 1) 先起念头池（默认 8791）
+python asr_service.py            # 2) 可选：起听写服务（8793）
+python vokie_bridge.py           # 3) 可选：起小唯剪贴板桥
+```
+
+- `vokie_bridge.py` 里的地址、日志路径都相对本项目或可用参数覆盖，克隆到任何目录都能直接用；它本身只用标准库。
+- 后端起在别的端口（例如 `python server.py --port 9000`）时，把 `asr_service.py --pool-api` / `vokie_bridge.py --api` 一起指过去即可。
+- 听写服务没起、模型没放，只是语音那一路用不了，主池与演示模式不受影响。
 
 ## License
 
